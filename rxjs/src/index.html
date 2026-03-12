@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dithered Fluid Canvas</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: #111;
+        overflow: hidden;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+      }
+      /* We scale the canvas slightly up via CSS to make the "pixels" larger */
+      canvas {
+        width: 100vw;
+        height: 100vh;
+        image-rendering: pixelated;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="glcanvas"></canvas>
+
+    <script>
+      const canvas = document.getElementById('glcanvas');
+      const gl = canvas.getContext('webgl');
+
+      // The Vertex Shader (Positions our canvas on the screen)
+      const vsSource = `
+        attribute vec4 aVertexPosition;
+        void main() {
+          gl_Position = aVertexPosition;
+        }
+      `;
+
+      // The Fragment Shader (Where the math and colors happen)
+      const fsSource = `
+        precision highp float;
+        uniform vec2 u_resolution;
+        uniform float u_time;
+
+        // 1. A basic noise function to generate fluid-like waves
+        vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+        vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+        vec3 permute(vec3 x) { return mod289(((x*34.0)+1.0)*x); }
+        float snoise(vec2 v) {
+          const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+          vec2 i  = floor(v + dot(v, C.yy) );
+          vec2 x0 = v -   i + dot(i, C.xx);
+          vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+          vec4 x12 = x0.xyxy + C.xxzz;
+          x12.xy -= i1;
+          i = mod289(i);
+          vec3 p = permute( permute( i.y + vec3(0.0, i1.y, 1.0 )) + i.x + vec3(0.0, i1.x, 1.0 ));
+          vec3 m = max(0.5 - vec3(dot(x0,x0), dot(x12.xy,x12.xy), dot(x12.zw,x12.zw)), 0.0);
+          m = m*m; m = m*m;
+          vec3 x = 2.0 * fract(p * C.www) - 1.0;
+          vec3 h = abs(x) - 0.5;
+          vec3 ox = floor(x + 0.5);
+          vec3 a0 = x - ox;
+          m *= 1.79284291400159 - 0.85373472095314 * ( a0*a0 + h*h );
+          vec3 g;
+          g.x  = a0.x  * x0.x  + h.x  * x0.y;
+          g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+          return 130.0 * dot(m, g);
+        }
+
+        // 2. The 4x4 Bayer Matrix (This creates the retro pixelated pattern)
+        float bayerDither(vec2 coord) {
+          int x = int(mod(coord.x, 4.0));
+          int y = int(mod(coord.y, 4.0));
+          
+          if (x == 0) {
+            if (y == 0) return 0.0 / 16.0; if (y == 1) return 12.0 / 16.0; if (y == 2) return 3.0 / 16.0; return 15.0 / 16.0;
+          } else if (x == 1) {
+            if (y == 0) return 8.0 / 16.0; if (y == 1) return 4.0 / 16.0;  if (y == 2) return 11.0 / 16.0; return 7.0 / 16.0;
+          } else if (x == 2) {
+            if (y == 0) return 2.0 / 16.0; if (y == 1) return 14.0 / 16.0; if (y == 2) return 1.0 / 16.0; return 13.0 / 16.0;
+          } else {
+            if (y == 0) return 10.0 / 16.0; if (y == 1) return 6.0 / 16.0; if (y == 2) return 9.0 / 16.0; return 5.0 / 16.0;
+          }
+        }
+
+        void main() {
+          vec2 uv = gl_FragCoord.xy / u_resolution.xy;
+          
+          // Generate a moving fluid map using noise and time
+          float noise1 = snoise(vec2(uv.x * 3.0, uv.y * 3.0 + u_time * 0.2));
+          float noise2 = snoise(vec2(uv.x * 2.0 - u_time * 0.1, uv.y * 2.0));
+          float fluid = (noise1 + noise2) * 0.5 + 0.5; // Normalize to 0.0 -> 1.0
+          
+          // Calculate dither threshold based on the pixel coordinate
+          // We divide gl_FragCoord by 2.0 to make the "pixels" larger and chunkier
+          float ditherLimit = bayerDither(floor(gl_FragCoord.xy / 2.0));
+          
+          // If the fluid value is higher than the dither matrix value, color it
+          float isColored = step(ditherLimit, fluid - 0.1);
+
+          // The Colors (Dark Gray and the Fumadocs Orange)
+          vec3 bgColor = vec3(0.08, 0.08, 0.08); // #141414
+          vec3 fluidColor = vec3(1.0, 0.4, 0.1); // #FF661A
+          
+          vec3 finalColor = mix(bgColor, fluidColor, isColored);
+          
+          gl_FragColor = vec4(finalColor, 1.0);
+        }
+      `;
+
+      // Setup WebGL
+      function createShader(gl, type, source) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        return shader;
+      }
+
+      const vertexShader = createShader(gl, gl.VERTEX_SHADER, vsSource);
+      const fragmentShader = createShader(gl, gl.FRAGMENT_SHADER, fsSource);
+
+      const shaderProgram = gl.createProgram();
+      gl.attachShader(shaderProgram, vertexShader);
+      gl.attachShader(shaderProgram, fragmentShader);
+      gl.linkProgram(shaderProgram);
+      gl.useProgram(shaderProgram);
+
+      // Create a fullscreen rectangle to draw the shader on
+      const vertices = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
+      const vertexBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+
+      const positionLocation = gl.getAttribLocation(shaderProgram, 'aVertexPosition');
+      gl.enableVertexAttribArray(positionLocation);
+      gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0);
+
+      const resolutionLocation = gl.getUniformLocation(shaderProgram, 'u_resolution');
+      const timeLocation = gl.getUniformLocation(shaderProgram, 'u_time');
+
+      // Resize function to keep things sharp
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.uniform2f(resolutionLocation, canvas.width, canvas.height);
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      // Animation Loop
+      function render(time) {
+        // Convert time to seconds
+        gl.uniform1f(timeLocation, time * 0.001);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        requestAnimationFrame(render);
+      }
+      
+      requestAnimationFrame(render);
+    </script>
+  </body>
+</html>

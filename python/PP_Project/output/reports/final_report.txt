@@ -1,0 +1,113 @@
+
+================================================================================
+                    RAPORT KOŃCOWY - CICMalDroid 2020 Analiza
+                    Wygenerowano: 2026-01-25 01:29:15
+================================================================================
+
+1. PODSUMOWANIE PROJEKTU
+------------------------
+Celem projektu była analiza zbioru danych CICMalDroid 2020 i budowa modeli
+klasyfikacji malware na platformie Android.
+
+Zadania zrealizowane:
+✓ Ładowanie i eksploracja danych
+✓ Przetwarzanie i selekcja cech
+✓ Budowa modeli klasyfikacji (klasyczne i deep learning)
+✓ Eksperymenty z różnymi zestawami cech
+✓ Ewaluacja i porównanie modeli
+
+2. DANE
+-------
+- Liczba próbek: 11598
+- Liczba cech łącznie: 970
+  • Cechy statyczne: 500
+  • Cechy dynamiczne: 470
+- Klasy: Adware, Banking, Benign, Riskware, SMS
+
+Rozkład klas:
+  • Benign: 3904
+  • Riskware: 2546
+  • Banking: 2100
+  • SMS: 1795
+  • Adware: 1253
+
+3. WYNIKI MODELI
+----------------
+              Model  Accuracy  F1 Macro  F1 Weighted  Precision   Recall  Train Time (s)
+           LightGBM  0.959483  0.953230     0.959483   0.959541 0.959483        0.434372
+            XGBoost  0.959052  0.952169     0.959058   0.959178 0.959052        0.650748
+      Random Forest  0.958621  0.951479     0.958572   0.958626 0.958621        0.134869
+  Gradient Boosting  0.956466  0.950185     0.956493   0.956558 0.956466       27.895435
+                KNN  0.948276  0.940500     0.948138   0.948224 0.948276        0.002159
+ MLP Neural Network  0.944828  0.939340     0.944569   0.944707 0.944828        9.502086
+        DNN (Keras)  0.940948  0.934716     0.940769   0.000000 0.000000        0.000000
+          SVM (RBF)  0.937500  0.934532     0.937287   0.937562 0.937500        2.558820
+      Decision Tree  0.929310  0.916839     0.929124   0.929304 0.929310        0.067077
+Logistic Regression  0.895259  0.890913     0.893692   0.895471 0.895259        0.173546
+
+4. NAJLEPSZY MODEL
+------------------
+Model: LightGBM
+
+- Accuracy:     0.9595
+- F1 Macro:     0.9532
+- F1 Weighted:  0.9595
+- Precision:    0.9595
+- Recall:       0.9595
+
+
+5. EKSPERYMENTY Z CECHAMI
+-------------------------
+Porównanie typów cech:
+  Najlepszy zestaw: Static Only (Random Forest)
+  F1 Macro: 0.9533
+
+6. WNIOSKI
+----------
+• Modele ensemble (Random Forest, XGBoost, LightGBM) osiągają najlepsze wyniki
+• Cechy statyczne (uprawnienia, wywołania API) są najbardziej dyskryminujące
+• Połączenie wszystkich typów cech daje najlepsze rezultaty
+• Selekcja top 50 cech zachowuje większość wydajności przy mniejszej złożoności
+• Deep learning osiąga porównywalną wydajność do modeli klasycznych
+
+7. OGRANICZENIA
+---------------
+• Potencjalny overfitting przy małej liczbie próbek
+• Zmieniający się krajobraz zagrożeń wymaga ciągłej aktualizacji modelu
+• Potrzeba testowania na rzeczywistych próbkach spoza datasetu
+• Możliwe różnice między środowiskiem laboratoryjnym a produkcyjnym
+
+8. REKOMENDACJE
+---------------
+• Użycie modelu XGBoost lub LightGBM dla produkcji (najlepszy balans wydajność/szybkość)
+• Regularna aktualizacja modelu nowymi próbkami malware
+• Monitoring false positive/negative w środowisku produkcyjnym
+• Rozważenie modeli wykrywania anomalii dla nowych rodzin malware
+• Implementacja pipeline ciągłego uczenia (continuous learning)
+
+9. PLIKI WYJŚCIOWE
+------------------
+Wykresy:
+- class_distribution.png
+- top_features_distribution.png
+- correlation_*.png
+- boxplots_by_class.png
+- pca_visualization.png
+- tsne_visualization.png
+- feature_importance.png
+- confusion_matrices.png
+- model_comparison.png
+- feature_experiments.png
+- dnn_training_history.png
+
+Modele:
+- best_model_*.pkl
+- dnn_model.h5
+
+Raporty:
+- final_report.txt
+- model_results.json
+
+================================================================================
+                              KONIEC RAPORTU
+================================================================================

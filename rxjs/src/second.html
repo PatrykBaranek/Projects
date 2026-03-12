@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Animated Image Dither Shader</title>
+  <style>
+    body {
+      margin: 0;
+      background-color: #111;
+      color: white;
+      font-family: sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100vh;
+      overflow: hidden;
+    }
+    #ui {
+      position: absolute;
+      top: 20px;
+      z-index: 10;
+      background: rgba(0, 0, 0, 0.8);
+      padding: 15px 25px;
+      border-radius: 8px;
+      border: 1px solid #333;
+      text-align: center;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+    }
+    input[type="file"] {
+      margin-top: 10px;
+      color: #fff;
+    }
+    canvas {
+      width: 100vw;
+      height: 100vh;
+      object-fit: contain;
+      /* Forces the WebGL canvas to stay crisp and pixelated */
+      image-rendering: pixelated; 
+    }
+  </style>
+</head>
+<body>
+
+  <div id="ui">
+    <label><strong>Upload a Photo to Dither</strong></label><br>
+    <input type="file" id="imageUpload" accept="image/*">
+  </div>
+
+  <canvas id="glcanvas"></canvas>
+
+  <script>
+    const canvas = document.getElementById('glcanvas');
+    const gl = canvas.getContext('webgl');
+    const imageUpload = document.getElementById('imageUpload');
+
+    // --- 1. THE SHADERS ---
+
+    const vsSource = `
+      attribute vec4 aVertexPosition;
+      varying vec2 vUv;
+      void main() {
+        gl_Position = aVertexPosition;
+        // Convert screen coordinates to 0.0 -> 1.0 UV coordinates for the image
+        vUv = aVertexPosition.xy * 0.5 + 0.5;
+      }
+    `;
+
+    const fsSource = `
+      precision highp float;
+      varying vec2 vUv;
+      uniform sampler2D u_image;
+      uniform float u_time;
+      uniform float u_hasImage;
+      
+      // Noise function to create the flowing animation over the image
+      vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+      vec3 permute(vec3 x) { return mod289(((x*34.0)+1.0)*x); }
+      float snoise(vec2 v) {
+        const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+        vec2 i  = floor(v + dot(v, C.yy) );
+        vec2 x0 = v -   i + dot(i, C.xx);
+        vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+        vec4 x12 = x0.xyxy + C.xxzz;
+        x12.xy -= i1;
+        i = mod289(i);
+        vec3 p = permute( permute( i.y + vec3(0.0, i1.y, 1.0 )) + i.x + vec3(0.0, i1.x, 1.0 ));
+        vec3 m = max(0.5 - vec3(dot(x0,x0), dot(x12.xy,x12.xy), dot(x12.zw,x12.zw)), 0.0);
+        m = m*m; m = m*m;
+        vec3 x = 2.0 * fract(p * C.www) - 1.0;
+        vec3 h = abs(x) - 0.5;
+        vec3 ox = floor(x + 0.5);
+        vec3 a0 = x - ox;
+        m *= 1.79284291400159 - 0.85373472095314 * ( a0*a0 + h*h );
+        vec3 g;
+        g.x  = a0.x  * x0.x  + h.x  * x0.y;
+        g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+        return 130.0 * dot(m, g);
+      }
+
+      // The 4x4 Bayer Matrix (This creates the retro pixelated pattern)
+      float bayerDither(vec2 coord) {
+        int x = int(mod(coord.x, 4.0));
+        int y = int(mod(coord.y, 4.0));
+        
+        if (x == 0) {
+          if (y == 0) return 0.0 / 16.0; if (y == 1) return 12.0 / 16.0; if (y == 2) return 3.0 / 16.0; return 15.0 / 16.0;
+        } else if (x == 1) {
+          if (y == 0) return 8.0 / 16.0; if (y == 1) return 4.0 / 16.0;  if (y == 2) return 11.0 / 16.0; return 7.0 / 16.0;
+        } else if (x == 2) {
+          if (y == 0) return 2.0 / 16.0; if (y == 1) return 14.0 / 16.0; if (y == 2) return 1.0 / 16.0; return 13.0 / 16.0;
+        } else {
+          if (y == 0) return 10.0 / 16.0; if (y == 1) return 6.0 / 16.0; if (y == 2) return 9.0 / 16.0; return 5.0 / 16.0;
+        }
+      }
+
+      void main() {
+        // We flip the Y axis so the image isn't upside down
+        vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+        
+        // Base brightness. If no image is uploaded, it's just a flat gray.
+        float brightness = 0.3;
+
+        if (u_hasImage > 0.5) {
+          // Grab the color of the photo at this pixel
+          vec4 imgColor = texture2D(u_image, uv);
+          // Convert the photo's RGB to a single grayscale brightness value
+          brightness = (imgColor.r + imgColor.g + imgColor.b) / 3.0;
+        }
+
+        // --- THE ANIMATION MATH ---
+        // We generate a slow-moving cloud of noise and add it to the brightness.
+        // This causes the edges of the image to shift and wobble continuously!
+        float noise = snoise(vec2(uv.x * 4.0, uv.y * 4.0 + u_time * 0.2)) * 0.15;
+        brightness += noise;
+        
+        // --- THE PIXELATION MATH ---
+        // Calculate dither threshold based on the pixel coordinate.
+        // We divide gl_FragCoord by 3.0 to scale the math up, making the pixels nice and chunky.
+        float ditherLimit = bayerDither(floor(gl_FragCoord.xy / 3.0));
+        
+        // If the animated brightness is higher than the dither grid, color it!
+        float isColored = step(ditherLimit, brightness);
+
+        // The Fumadocs Colors
+        vec3 bgColor = vec3(0.08, 0.08, 0.08);  // Dark Gray
+        vec3 orangeColor = vec3(1.0, 0.4, 0.1); // Bright Orange
+        
+        // Mix the colors based on the dither math
+        vec3 finalColor = mix(bgColor, orangeColor, isColored);
+        
+        gl_FragColor = vec4(finalColor, 1.0);
+      }
+    `;
+
+    // --- 2. WEBGL SETUP & COMPILE ---
+
+    function createShader(gl, type, source) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        console.error("Shader error:", gl.getShaderInfoLog(shader));
+      }
+      return shader;
+    }
+
+    const vertexShader = createShader(gl, gl.VERTEX_SHADER, vsSource);
+    const fragmentShader = createShader(gl, gl.FRAGMENT_SHADER, fsSource);
+
+    const shaderProgram = gl.createProgram();
+    gl.attachShader(shaderProgram, vertexShader);
+    gl.attachShader(shaderProgram, fragmentShader);
+    gl.linkProgram(shaderProgram);
+    gl.useProgram(shaderProgram);
+
+    // --- 3. DRAW A RECTANGLE FOR THE SHADER TO RENDER ON ---
+
+    const vertices = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
+    const vertexBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+
+    const positionLocation = gl.getAttribLocation(shaderProgram, 'aVertexPosition');
+    gl.enableVertexAttribArray(positionLocation);
+    gl.vertexAttribPointer(positionLocation, 2, gl.FLOAT, false, 0, 0);
+
+    // Get Uniform Locations (Variables passed to the shader)
+    const timeLocation = gl.getUniformLocation(shaderProgram, 'u_time');
+    const hasImageLocation = gl.getUniformLocation(shaderProgram, 'u_hasImage');
+    
+    // Set default state: no image uploaded yet
+    gl.uniform1f(hasImageLocation, 0.0);
+
+    // --- 4. HANDLE IMAGE UPLOADS ---
+
+    // Create a texture object in WebGL
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    // Fill it with a single black pixel initially to avoid errors
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+
+    imageUpload.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(event) {
+        const img = new Image();
+        img.onload = function() {
+          // Bind the texture and pass the image data to the GPU
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          
+          // These settings allow images of any dimensions to be used
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          
+          // Tell the shader an image is ready
+          gl.uniform1f(hasImageLocation, 1.0);
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // --- 5. RENDER LOOP & RESIZING ---
+
+    function resize() {
+      // Resize the canvas to fill the window
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function render(time) {
+      // Pass the current time to the shader to drive the noise animation
+      gl.uniform1f(timeLocation, time * 0.001);
+      
+      // Draw the rectangle with our shader applied
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      
+      // Loop forever
+      requestAnimationFrame(render);
+    }
+    
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
