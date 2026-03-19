@@ -8,7 +8,7 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-mono: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -48,6 +48,8 @@
 }
 
 :root {
+  --font-sans:
+    "Segoe UI", "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -121,9 +123,113 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply text-foreground;
+    min-height: 100vh;
+    overflow-x: hidden;
+    background:
+      radial-gradient(circle at top, rgb(255 255 255 / 0.06), transparent 34%),
+      linear-gradient(180deg, #050816 0%, #0b1120 48%, #101827 100%);
   }
   html {
     @apply font-sans;
+  }
+  code,
+  pre {
+    font-family: inherit;
+  }
+}
+
+@layer components {
+  .app-root {
+    @apply relative z-10;
+  }
+
+  .fluid-background {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 20% 20%, rgb(255 255 255 / 0.06), transparent 24%),
+      radial-gradient(circle at 80% 0%, rgb(255 255 255 / 0.04), transparent 22%);
+  }
+
+  .fluid-orb {
+    position: absolute;
+    border-radius: 9999px;
+    filter: blur(90px);
+    opacity: 0.5;
+    will-change: transform;
+    animation: fluid-drift 22s ease-in-out infinite alternate;
+  }
+
+  .fluid-orb-1 {
+    top: -8rem;
+    left: -7rem;
+    width: 32rem;
+    height: 32rem;
+    background: radial-gradient(
+      circle at 30% 30%,
+      rgb(125 211 252 / 0.55),
+      rgb(14 165 233 / 0.2) 48%,
+      transparent 72%
+    );
+  }
+
+  .fluid-orb-2 {
+    top: 18%;
+    right: -8rem;
+    width: 28rem;
+    height: 28rem;
+    animation-duration: 26s;
+    background: radial-gradient(
+      circle at 50% 40%,
+      rgb(129 140 248 / 0.45),
+      rgb(59 130 246 / 0.14) 52%,
+      transparent 74%
+    );
+  }
+
+  .fluid-orb-3 {
+    right: 22%;
+    bottom: -10rem;
+    width: 30rem;
+    height: 30rem;
+    animation-duration: 30s;
+    background: radial-gradient(
+      circle at 50% 50%,
+      rgb(45 212 191 / 0.3),
+      rgb(16 185 129 / 0.12) 48%,
+      transparent 72%
+    );
+  }
+
+  .app-shell {
+    @apply mx-auto w-full max-w-5xl rounded-[28px] border border-white/12 bg-white/8 px-6 py-8 text-white shadow-2xl shadow-black/20 backdrop-blur-xl sm:px-8 sm:py-10;
+    box-shadow:
+      0 24px 80px rgb(2 6 23 / 0.4),
+      inset 0 1px 0 rgb(255 255 255 / 0.08);
+  }
+
+  .app-shell-page {
+    @apply mx-auto flex min-h-screen w-full items-center justify-center px-4 py-8 sm:px-6 sm:py-10;
+  }
+}
+
+@keyframes fluid-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(2.5rem, 1.5rem, 0) scale(1.06);
+  }
+  100% {
+    transform: translate3d(-2rem, 2rem, 0) scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fluid-orb {
+    animation: none;
   }
 }

@@ -1,36 +1,26 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+This is a [Next.js](https://nextjs.org) project with a minimal [Better Auth](https://www.better-auth.com/) setup.
 
-## Getting Started
+## Better Auth setup
 
-First, run the development server:
+1. Install dependencies.
+2. Copy `.env.example` to `.env`.
+3. Set `BETTER_AUTH_SECRET` to a random secret with at least 32 characters.
+4. Set `BETTER_AUTH_URL` to your app URL.
+5. Start the dev server.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The Better Auth route handler is mounted at `/api/auth/[...all]`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Current source files:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `lib/auth.ts`: Better Auth server configuration.
+- `lib/auth-client.ts`: client helper and hooks.
+- `app/api/auth/[...all]/route.ts`: Next.js route handler bridge.
 
-## Learn More
+## Notes
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Static export mode was removed from `next.config.ts` because Better Auth requires server-side route handlers.
+- The current setup is intentionally minimal and stateless. Add providers or database-backed auth methods when you decide on a sign-in flow.
